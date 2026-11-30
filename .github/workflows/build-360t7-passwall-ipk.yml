@@ -59,7 +59,7 @@ jobs:
           cd openwrt
           ./scripts/feeds update -a
           rm -rf feeds/packages/lang/golang
-          git clone --depth=1 https://github.com/kenzok8/golang -b 1.25 feeds/packages/lang/golang
+          git clone --depth=1 https://github.com/kenzok8/golang -b 1.26 feeds/packages/lang/golang
 
       - name: 安装 feeds 和作者 PassWall 源码
         run: |
@@ -80,6 +80,8 @@ jobs:
           "$GITHUB_WORKSPACE/$DIY_P2_SH"
           # 完整保留作者原始 360T7 配置；这是作者已验证成功的构建基线。
           # 只在最终归档阶段提取 PassWall IPK，不发布固件镜像。
+          # Sing-box 1.14.6 要求 Go 1.26；关闭 gVisor 可选构建，避免引入额外 kmod-tun 运行依赖。
+          printf '\n# CONFIG_SING_BOX_BUILD_GVISOR is not set\n' >> .config
           make defconfig
           grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
           grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
@@ -112,6 +114,8 @@ jobs:
             luci-app-passwall
             luci-i18n-passwall-zh-cn
             sing-box
+            nftables
+            ca-bundle
             chinadns-ng
             dns2socks
             geoview
@@ -148,6 +152,8 @@ jobs:
             echo "设备：Qihoo 360T7"
             echo "目标平台：mediatek/filogic"
             echo "软件包架构：aarch64_cortex-a53（另含 all 架构包，如适用）"
+            echo "Go 工具链：1.26"
+            echo "Sing-box：关闭可选 gVisor 构建，避免额外依赖 kmod-tun"
             echo "源码分支：openwrt-24.10-6.6"
             echo "ImmortalWrt 提交：$(cat passwall-ipk/immortalwrt-commit.txt)"
             echo
