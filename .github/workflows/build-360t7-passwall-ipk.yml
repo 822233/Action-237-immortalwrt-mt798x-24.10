@@ -135,6 +135,21 @@ jobs:
           test -n "$cross_gcc" && test -x "$cross_gcc"
           df -h .
 
+      - name: 准备内核配置与模块元数据（不发布内核模块）
+        run: |
+          set -Eeuo pipefail
+          cd openwrt
+          # PassWall 的依赖链会触发 OpenWrt 虚拟 kernel 包；先生成与作者源码匹配的内核配置和内建模块清单。
+          # 该步骤只用于满足软件包构建依赖，最终归档仍严格排除所有 kmod。
+          make -j"$(nproc)" target/linux/prepare
+          make -j"$(nproc)" target/linux/compile
+          kernel_dir="$(find build_dir/target-* -maxdepth 1 -type d -name 'linux-mediatek_filogic' -print -quit)"
+          test -n "$kernel_dir"
+          test -s "$kernel_dir"/linux-6.6.133/.config
+          test -s "$kernel_dir"/linux-6.6.133/modules.builtin
+          test -s "$kernel_dir"/linux-6.6.133/modules.builtin.modinfo
+          echo "内核配置和模块元数据已就绪；不会将 kmod 纳入发布包。"
+
       - name: 仅编译 PassWall 及启用的代理组件
         run: |
           set -Eeuo pipefail
