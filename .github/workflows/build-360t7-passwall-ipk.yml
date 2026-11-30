@@ -107,9 +107,9 @@ jobs:
           CONFIG_PACKAGE_sing-box=y
           CONFIG_PACKAGE_tcping=y
           PASSWALL_CONFIG
+          # 保留 OpenWrt 解析出的内核模块依赖，保证 Kconfig 与包依赖图一致。
+          # 最终归档步骤只复制明确列出的 PassWall 用户态包，不会发布任何 kmod。
           make defconfig
-          # 路由器已有内核模块；独立 IPK 不构建、不携带 kmod。
-          sed -i '/^CONFIG_PACKAGE_kmod-/d' .config
           grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
           grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
           grep -q '^CONFIG_PACKAGE_sing-box=y$' .config
@@ -142,7 +142,8 @@ jobs:
           # PassWall 的依赖链会触发 OpenWrt 虚拟 kernel 包；先生成与作者源码匹配的内核配置和内建模块清单。
           # 该步骤只用于满足软件包构建依赖，最终归档仍严格排除所有 kmod。
           make -j"$(nproc)" target/linux/prepare
-          make -j"$(nproc)" target/linux/compile
+          # 保留完整 Kconfig 依赖；单线程输出失败上下文，便于定位上游内核构建错误。
+          make -j1 V=s target/linux/compile 2>&1 | tee /tmp/360t7-target-linux-build.log
           kernel_dir="$(find build_dir/target-* -maxdepth 1 -type d -name 'linux-mediatek_filogic' -print -quit)"
           test -n "$kernel_dir"
           test -s "$kernel_dir"/linux-6.6.133/.config
