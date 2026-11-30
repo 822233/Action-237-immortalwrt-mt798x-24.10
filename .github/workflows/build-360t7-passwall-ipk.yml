@@ -78,37 +78,8 @@ jobs:
           chmod +x "$DIY_P2_SH"
           cd openwrt
           "$GITHUB_WORKSPACE/$DIY_P2_SH"
-          # 将整机配置收敛为 PassWall 独立包配置，保留作者选定的代理核心和用户态依赖。
-          sed -i '/^#\?CONFIG_PACKAGE_/d' .config
-          cat >> .config <<'PASSWALL_CONFIG'
-          CONFIG_PACKAGE_luci-app-passwall=y
-          CONFIG_PACKAGE_luci-app-passwall_Nftables_Transparent_Proxy=y
-          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Geoview=y
-          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SingBox=y
-          CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y
-          CONFIG_PACKAGE_chinadns-ng=y
-          CONFIG_PACKAGE_coreutils=y
-          CONFIG_PACKAGE_coreutils-base64=y
-          CONFIG_PACKAGE_coreutils-nohup=y
-          CONFIG_PACKAGE_coreutils-timeout=y
-          CONFIG_PACKAGE_curl=y
-          CONFIG_PACKAGE_dns2socks=y
-          CONFIG_PACKAGE_dnsmasq-full=y
-          CONFIG_PACKAGE_geoview=y
-          CONFIG_PACKAGE_ip-full=y
-          CONFIG_PACKAGE_ipt2socks=y
-          CONFIG_PACKAGE_libuci-lua=y
-          CONFIG_PACKAGE_lua=y
-          CONFIG_PACKAGE_luci-compat=y
-          CONFIG_PACKAGE_luci-lib-jsonc=y
-          CONFIG_PACKAGE_lyaml=y
-          CONFIG_PACKAGE_microsocks=y
-          CONFIG_PACKAGE_resolveip=y
-          CONFIG_PACKAGE_sing-box=y
-          CONFIG_PACKAGE_tcping=y
-          PASSWALL_CONFIG
-          # 保留 OpenWrt 解析出的内核模块依赖，保证 Kconfig 与包依赖图一致。
-          # 最终归档步骤只复制明确列出的 PassWall 用户态包，不会发布任何 kmod。
+          # 完整保留作者原始 360T7 配置；这是作者已验证成功的构建基线。
+          # 只在最终归档阶段提取 PassWall IPK，不发布固件镜像。
           make defconfig
           grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
           grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
@@ -120,52 +91,16 @@ jobs:
           make download -j8
           find dl -size -1024c -exec rm -f {} +
 
-      - name: 构建 OpenWrt 主机工具与目标工具链
+      - name: 按作者原流程完整编译（仅提取 PassWall 软件包发布）
         run: |
           set -Eeuo pipefail
           cd openwrt
-          echo "===== 构建主机工具 ====="
-          make -j"$(nproc)" tools/install
-          echo "===== 构建并安装目标工具链 ====="
-          make -j"$(nproc)" toolchain/install
-          echo "===== 检查 C 库与交叉编译器 ====="
-          libc_loader="$(find staging_dir/toolchain-* -path '*/lib/ld-musl-*.so*' -print -quit)"
-          cross_gcc="$(find staging_dir/toolchain-* -path '*/bin/*-gcc' -print -quit)"
-          test -n "$libc_loader" && test -e "$libc_loader"
-          test -n "$cross_gcc" && test -x "$cross_gcc"
+          echo "===== 使用作者已验证的完整 360T7 配置编译 ====="
+          make -j"$(nproc)" || make -j1 || make -j1 V=s
+          echo "===== 固件内部构建完成；本工作流只提取 PassWall IPK ====="
+          test -d bin/packages/aarch64_cortex-a53
+          test -d bin/targets/mediatek/filogic/packages
           df -h .
-
-      - name: 准备内核配置与模块元数据（不发布内核模块）
-        run: |
-          set -Eeuo pipefail
-          cd openwrt
-          # PassWall 的依赖链会触发 OpenWrt 虚拟 kernel 包；先生成与作者源码匹配的内核配置和内建模块清单。
-          # 该步骤只用于满足软件包构建依赖，最终归档仍严格排除所有 kmod。
-          make -j"$(nproc)" target/linux/prepare
-          # 保留完整 Kconfig 依赖；单线程输出失败上下文，便于定位上游内核构建错误。
-          make -j1 V=s target/linux/compile 2>&1 | tee /tmp/360t7-target-linux-build.log
-          kernel_dir="$(find build_dir/target-* -maxdepth 1 -type d -name 'linux-mediatek_filogic' -print -quit)"
-          test -n "$kernel_dir"
-          test -s "$kernel_dir"/linux-6.6.133/.config
-          test -s "$kernel_dir"/linux-6.6.133/modules.builtin
-          test -s "$kernel_dir"/linux-6.6.133/modules.builtin.modinfo
-          echo "内核配置和模块元数据已就绪；不会将 kmod 纳入发布包。"
-
-      - name: 仅编译 PassWall 及启用的代理组件
-        run: |
-          set -Eeuo pipefail
-          cd openwrt
-          targets=(
-            package/passwall-luci/luci-app-passwall/compile
-            package/passwall-packages/chinadns-ng/compile
-            package/passwall-packages/dns2socks/compile
-            package/passwall-packages/geoview/compile
-            package/passwall-packages/ipt2socks/compile
-            package/passwall-packages/microsocks/compile
-            package/passwall-packages/sing-box/compile
-            package/passwall-packages/tcping/compile
-          )
-          make -j"$(nproc)" "${targets[@]}" || make -j1 "${targets[@]}" V=s
 
       - name: 整理 IPK、安装说明和校验值
         run: |
