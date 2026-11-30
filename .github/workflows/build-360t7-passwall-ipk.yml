@@ -87,6 +87,8 @@ jobs:
           # Sing-box 1.14.6 要求 Go 1.26；关闭 gVisor 可选构建，避免引入额外 kmod-tun 运行依赖。
           printf '\n# CONFIG_SING_BOX_BUILD_GVISOR is not set\n' >> .config
           mkdir -p "$GITHUB_WORKSPACE/build-logs"
+          : > "$GITHUB_WORKSPACE/build-logs/kernel-360t7.log"
+          printf '完整固件构建尚未开始；若内核阶段失败，此文件保留阶段状态。\n' > "$GITHUB_WORKSPACE/build-logs/build-360t7.log"
           make defconfig
           grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
           grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
