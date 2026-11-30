@@ -102,7 +102,11 @@ jobs:
           make defconfig
           # 路由器已有内核模块；独立包只编译用户态组件，不编译或携带 kmod。
           sed -i '/^CONFIG_PACKAGE_kmod-/d' .config
-          grep -q '^CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y
+          grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
+          grep -Fq 'CONFIG_PACKAGE_luci-app-passwall=y' .config
+          grep -Fq 'CONFIG_PACKAGE_sing-box=y' .config
+          echo "保留的软件包配置："
+          grep '^CONFIG_PACKAGE_.*=y' .config
 
       - name: 下载所需源码包
         run: |
