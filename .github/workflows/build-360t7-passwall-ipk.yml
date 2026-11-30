@@ -125,6 +125,7 @@ jobs:
           set -Eeuo pipefail
           cd "$GITHUB_WORKSPACE"
           mkdir -p passwall-ipk
+          # PassWall 主程序、作者配置启用的核心，以及 LuCI Depends 中的用户态依赖
           packages=(
             luci-app-passwall
             luci-i18n-passwall-zh-cn
@@ -135,9 +136,22 @@ jobs:
             ipt2socks
             microsocks
             tcping
+            coreutils
+            coreutils-base64
+            coreutils-nohup
+            coreutils-timeout
+            curl
+            dnsmasq-full
+            ip-full
+            libuci-lua
+            lua
+            luci-compat
+            luci-lib-jsonc
+            resolveip
+            lyaml
           )
           for pkg in "${packages[@]}"; do
-            mapfile -t found < <(find openwrt/bin/packages -type f -name "${pkg}_*.ipk" | sort)
+            mapfile -t found < <(find openwrt/bin/packages openwrt/bin/targets/mediatek/filogic/packages -type f -name "${pkg}_*.ipk" 2>/dev/null | sort)
             if [ "${#found[@]}" -eq 0 ]; then
               echo "::error::编译产物缺失：${pkg}"
               exit 1
@@ -159,7 +173,7 @@ jobs:
             echo "安装前请确认路由器用户态 ABI 兼容；本压缩包不包含内核模块（kmod）。"
           } > passwall-ipk/安装说明.txt
           (cd passwall-ipk && sha256sum *.ipk > SHA256SUMS)
-          archive="PassWall_IPK_360T7_$(date +'%Y%m%d%H%M').tar.gz"
+          archive="PassWall_IPK_360T7.tar.gz"
           tar -czf "$archive" -C passwall-ipk .
           sha256sum "$archive" > "${archive}.sha256"
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
@@ -167,16 +181,18 @@ jobs:
       - name: 发布独立 PassWall IPK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "passwall-360t7-${{ github.run_id }}"
+          tag_name: "passwall-360t7"
           name: "360T7 PassWall 独立安装包 ${{ github.run_number }}"
           body: |
             本次仅构建 360T7 对应的 PassWall 软件包，不刷写、不发布整套固件。
 
-            包含 PassWall 主界面、简体中文界面，以及作者配置启用的 sing-box、chinadns-ng、dns2socks、geoview、ipt2socks、microsocks、tcping。
+            包含 PassWall 主界面、简体中文界面、作者配置启用的代理核心，以及 PassWall 所需的用户态依赖。内核模块不打包，避免与路由器内核 ABI 不匹配。
 
             压缩包内含构建配置、源码提交信息、安装说明和 IPK SHA256 校验值。安装前请确认系统版本及用户态 ABI 兼容。
+          make_latest: false
+          overwrite_files: true
           files: |
-            PassWall_IPK_360T7_*.tar.gz
-            PassWall_IPK_360T7_*.tar.gz.sha256
+            PassWall_IPK_360T7.tar.gz
+            PassWall_IPK_360T7.tar.gz.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
