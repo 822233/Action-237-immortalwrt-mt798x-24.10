@@ -1,0 +1,167 @@
+name: 360T7 PassWall 独立 IPK 构建
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build-360t7-passwall-ipk.yml"
+      - "2410-6.6-360t7-passwall-sing-box.config"
+      - "diy-part1.sh"
+      - "2410-6.6-diy-part2-6-1-pw.sh"
+
+permissions:
+  contents: write
+
+env:
+  REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-6.6
+  REPO_BRANCH: openwrt-24.10-6.6
+  CONFIG_FILE: 2410-6.6-360t7-passwall-sing-box.config
+  DIY_P1_SH: diy-part1.sh
+  DIY_P2_SH: 2410-6.6-diy-part2-6-1-pw.sh
+  TZ: Asia/Shanghai
+
+jobs:
+  build-passwall:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装编译依赖
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ack asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler flex gawk gettext gcc-multilib g++-multilib git gnutls-dev gperf help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm make ninja-build p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils rsync scons squashfs-tools subversion swig texinfo unzip wget xmlto xxd zlib1g-dev zstd
+          sudo timedatectl set-timezone "$TZ"
+          sudo mkdir -p /workdir
+          sudo chown "$USER:$USER" /workdir
+
+      - name: 获取 ImmortalWrt 源码
+        working-directory: /workdir
+        run: |
+          git clone --depth=1 "$REPO_URL" -b "$REPO_BRANCH" openwrt
+          ln -s /workdir/openwrt "$GITHUB_WORKSPACE/openwrt"
+
+      - name: 加载作者自定义 feeds
+        run: |
+          if [ -f "$GITHUB_WORKSPACE/feeds.conf.default" ]; then
+            cp "$GITHUB_WORKSPACE/feeds.conf.default" openwrt/feeds.conf.default
+          fi
+          chmod +x "$DIY_P1_SH"
+          cd openwrt
+          "$GITHUB_WORKSPACE/$DIY_P1_SH"
+
+      - name: 更新 feeds 和 Go 工具链
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
+          rm -rf feeds/packages/lang/golang
+          git clone --depth=1 https://github.com/kenzok8/golang -b 1.25 feeds/packages/lang/golang
+
+      - name: 安装 feeds 和作者 PassWall 源码
+        run: |
+          cd openwrt
+          ./scripts/feeds install -a
+
+          # 使用作者原工作流指定的 PassWall 软件包仓库
+          rm -rf feeds/packages/net/{xray-core,v2ray-geodata,sing-box,chinadns-ng,dns2socks,hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,simple-obfs,tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls}
+          git clone --depth=1 https://github.com/Openwrt-Passwall/openwrt-passwall-packages package/passwall-packages
+          rm -rf feeds/luci/applications/luci-app-passwall
+          git clone --depth=1 https://github.com/Openwrt-Passwall/openwrt-passwall package/passwall-luci
+
+      - name: 加载 360T7 作者编译配置
+        run: |
+          cp "$CONFIG_FILE" openwrt/.config
+          chmod +x "$DIY_P2_SH"
+          cd openwrt
+          "$GITHUB_WORKSPACE/$DIY_P2_SH"
+          make defconfig
+          grep -q '^CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y$' .config
+          grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
+          grep -q '^CONFIG_PACKAGE_sing-box=y$' .config
+
+      - name: 下载所需源码包
+        run: |
+          cd openwrt
+          make download -j8
+          find dl -size -1024c -exec rm -f {} +
+
+      - name: 仅编译 PassWall 及启用的代理组件
+        run: |
+          set -Eeuo pipefail
+          cd openwrt
+          targets=(
+            package/passwall-luci/luci-app-passwall/compile
+            package/passwall-packages/chinadns-ng/compile
+            package/passwall-packages/dns2socks/compile
+            package/passwall-packages/geoview/compile
+            package/passwall-packages/ipt2socks/compile
+            package/passwall-packages/microsocks/compile
+            package/passwall-packages/sing-box/compile
+            package/passwall-packages/tcping/compile
+          )
+          make -j"$(nproc)" "${targets[@]}" || make -j1 "${targets[@]}" V=s
+
+      - name: 整理 IPK、安装说明和校验值
+        run: |
+          set -Eeuo pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p passwall-ipk
+          packages=(
+            luci-app-passwall
+            luci-i18n-passwall-zh-cn
+            sing-box
+            chinadns-ng
+            dns2socks
+            geoview
+            ipt2socks
+            microsocks
+            tcping
+          )
+          for pkg in "${packages[@]}"; do
+            mapfile -t found < <(find openwrt/bin/packages -type f -name "${pkg}_*.ipk" | sort)
+            if [ "${#found[@]}" -eq 0 ]; then
+              echo "::error::编译产物缺失：${pkg}"
+              exit 1
+            fi
+            for file in "${found[@]}"; do
+              cp -f "$file" passwall-ipk/
+            done
+          done
+          cp openwrt/.config passwall-ipk/config.buildinfo
+          git -C openwrt rev-parse HEAD > passwall-ipk/immortalwrt-commit.txt
+          {
+            echo "设备：Qihoo 360T7"
+            echo "目标平台：mediatek/filogic"
+            echo "软件包架构：aarch64_cortex-a53（另含 all 架构包，如适用）"
+            echo "源码分支：openwrt-24.10-6.6"
+            echo "ImmortalWrt 提交：$(cat passwall-ipk/immortalwrt-commit.txt)"
+            echo
+            echo "本次只编译 PassWall 和作者配置启用的代理组件，不编译或发布固件。"
+            echo "安装前请确认路由器用户态 ABI 兼容；本压缩包不包含内核模块（kmod）。"
+          } > passwall-ipk/安装说明.txt
+          (cd passwall-ipk && sha256sum *.ipk > SHA256SUMS)
+          archive="PassWall_IPK_360T7_$(date +'%Y%m%d%H%M').tar.gz"
+          tar -czf "$archive" -C passwall-ipk .
+          sha256sum "$archive" > "${archive}.sha256"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: 发布独立 PassWall IPK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "passwall-360t7-${{ github.run_id }}"
+          name: "360T7 PassWall 独立安装包 ${{ github.run_number }}"
+          body: |
+            本次仅构建 360T7 对应的 PassWall 软件包，不刷写、不发布整套固件。
+
+            包含 PassWall 主界面、简体中文界面，以及作者配置启用的 sing-box、chinadns-ng、dns2socks、geoview、ipt2socks、microsocks、tcping。
+
+            压缩包内含构建配置、源码提交信息、安装说明和 IPK SHA256 校验值。安装前请确认系统版本及用户态 ABI 兼容。
+          files: |
+            PassWall_IPK_360T7_*.tar.gz
+            PassWall_IPK_360T7_*.tar.gz.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
