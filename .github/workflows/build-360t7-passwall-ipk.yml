@@ -78,10 +78,38 @@ jobs:
           chmod +x "$DIY_P2_SH"
           cd openwrt
           "$GITHUB_WORKSPACE/$DIY_P2_SH"
+          # 将整机配置收敛为 PassWall 独立包配置，保留作者选定的代理核心和用户态依赖。
+          sed -i '/^#\?CONFIG_PACKAGE_/d' .config
+          cat >> .config <<'PASSWALL_CONFIG'
+          CONFIG_PACKAGE_luci-app-passwall=y
+          CONFIG_PACKAGE_luci-app-passwall_Nftables_Transparent_Proxy=y
+          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Geoview=y
+          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SingBox=y
+          CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y
+          CONFIG_PACKAGE_chinadns-ng=y
+          CONFIG_PACKAGE_coreutils=y
+          CONFIG_PACKAGE_coreutils-base64=y
+          CONFIG_PACKAGE_coreutils-nohup=y
+          CONFIG_PACKAGE_coreutils-timeout=y
+          CONFIG_PACKAGE_curl=y
+          CONFIG_PACKAGE_dns2socks=y
+          CONFIG_PACKAGE_dnsmasq-full=y
+          CONFIG_PACKAGE_geoview=y
+          CONFIG_PACKAGE_ip-full=y
+          CONFIG_PACKAGE_ipt2socks=y
+          CONFIG_PACKAGE_libuci-lua=y
+          CONFIG_PACKAGE_lua=y
+          CONFIG_PACKAGE_luci-compat=y
+          CONFIG_PACKAGE_luci-lib-jsonc=y
+          CONFIG_PACKAGE_lyaml=y
+          CONFIG_PACKAGE_microsocks=y
+          CONFIG_PACKAGE_resolveip=y
+          CONFIG_PACKAGE_sing-box=y
+          CONFIG_PACKAGE_tcping=y
+          PASSWALL_CONFIG
           make defconfig
-          # 独立构建只输出 PassWall 用户态软件包；路由器已有内核模块，不在此构建 kmod。
+          # 路由器已有内核模块；独立 IPK 不构建、不携带 kmod。
           sed -i '/^CONFIG_PACKAGE_kmod-/d' .config
-          sed -i -E '/^CONFIG_PACKAGE_(linux-firmware|eip197-mini-firmware|trusted-firmware-|u-boot-)/d' .config
           grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
           grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
           grep -q '^CONFIG_PACKAGE_sing-box=y$' .config
