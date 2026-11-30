@@ -111,6 +111,14 @@ jobs:
             echo "内核配置片段：target/linux/mediatek/filogic/config-6.6"
             grep -E '^CONFIG_(COMPAT|COMPAT_ALIGNMENT_FIXUPS)=' target/linux/mediatek/filogic/config-6.6
           } | tee -a "$LOG"
+          echo "===== 先构建内核配置生成所需的宿主机工具 m4 / flex =====" | tee -a "$LOG"
+          make tools/m4/compile V=s 2>&1 | tee -a "$LOG"
+          test -x staging_dir/host/bin/m4
+          staging_dir/host/bin/m4 --version 2>&1 | head -n 2 | tee -a "$LOG"
+          make tools/flex/compile V=s 2>&1 | tee -a "$LOG"
+          test -x staging_dir/host/bin/flex
+          staging_dir/host/bin/flex --version 2>&1 | tee -a "$LOG"
+          echo "===== 宿主机工具检查通过，开始 360T7 Linux 6.6 内核编译 =====" | tee -a "$LOG"
           make target/linux/compile V=s 2>&1 | tee -a "$LOG"
           KERNEL_DOT_CONFIG="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 2 -path '*/linux-6.6.*/.config' -print -quit)"
           test -n "$KERNEL_DOT_CONFIG"
