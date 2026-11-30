@@ -128,7 +128,13 @@ jobs:
           test -s staging_dir/host/share/bison/m4sugar/m4sugar.m4
           test -s staging_dir/host/share/bison/skeletons/bison.m4
           staging_dir/host/bin/bison --version 2>&1 | head -n 2 | tee -a "$LOG"
-          echo "===== m4、flex、bison 及 Bison 宏文件检查通过，开始 360T7 Linux 6.6 内核编译 =====" | tee -a "$LOG"
+          echo "===== 宿主机工具检查通过；先执行上游标准 prepare_kernel_conf，确保交叉工具链已安装 =====" | tee -a "$LOG"
+          make prepare_kernel_conf V=s 2>&1 | tee -a "$LOG"
+          CROSS_GCC="$(find staging_dir -name aarch64-openwrt-linux-musl-gcc -print -quit)"
+          test -n "$CROSS_GCC"
+          echo "交叉编译器：$CROSS_GCC" | tee -a "$LOG"
+          "$CROSS_GCC" --version 2>&1 | head -n 2 | tee -a "$LOG"
+          echo "===== 工具链及 Kconfig 宿主机工具检查通过，开始 360T7 Linux 6.6 内核编译 =====" | tee -a "$LOG"
           make target/linux/compile V=s 2>&1 | tee -a "$LOG"
           KERNEL_DOT_CONFIG="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 2 -path '*/linux-6.6.*/.config' -print -quit)"
           test -n "$KERNEL_DOT_CONFIG"
