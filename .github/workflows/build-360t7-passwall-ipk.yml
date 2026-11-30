@@ -11,6 +11,10 @@ on:
       - "diy-part1.sh"
       - "2410-6.6-diy-part2-6-1-pw.sh"
 
+concurrency:
+  group: passwall-360t7-ipk
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -102,6 +106,16 @@ jobs:
           cross_gcc="$(find staging_dir/toolchain-* -path '*/bin/*-gcc' -print -quit)"
           test -n "$libc_loader" && test -e "$libc_loader"
           test -n "$cross_gcc" && test -x "$cross_gcc"
+          df -h .
+
+      - name: 准备目标内核构建目录（不编译固件）
+        run: |
+          set -Eeuo pipefail
+          cd openwrt
+          make -j"$(nproc)" target/linux/prepare
+          kernel_config="$(find build_dir/target-*/linux-*/linux-*/.config -type f -print -quit)"
+          test -n "$kernel_config" && test -s "$kernel_config"
+          echo "内核配置已生成：$kernel_config"
           df -h .
 
       - name: 仅编译 PassWall 及启用的代理组件
