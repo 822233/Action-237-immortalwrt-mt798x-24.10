@@ -126,7 +126,7 @@ jobs:
           make tools/bison/compile V=s 2>&1 | tee -a "$LOG"
           test -x staging_dir/host/bin/bison
           test -s staging_dir/host/share/bison/m4sugar/m4sugar.m4
-          test -s staging_dir/host/share/bison/bison.m4
+          test -s staging_dir/host/share/bison/skeletons/bison.m4
           staging_dir/host/bin/bison --version 2>&1 | head -n 2 | tee -a "$LOG"
           echo "===== m4、flex、bison 及 Bison 宏文件检查通过，开始 360T7 Linux 6.6 内核编译 =====" | tee -a "$LOG"
           make target/linux/compile V=s 2>&1 | tee -a "$LOG"
