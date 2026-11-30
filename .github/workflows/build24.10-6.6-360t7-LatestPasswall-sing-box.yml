@@ -127,59 +127,6 @@ jobs:
         name: OpenWrt_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: openwrt/bin
 
-    - name: Collect Passwall IPK packages
-      id: passwall_ipk
-      if: steps.compile.outputs.status == 'success' && !cancelled()
-      run: |
-        set -Eeuo pipefail
-        cd "$GITHUB_WORKSPACE"
-        mkdir -p passwall-ipk
-
-        # 仅导出作者 360T7 配置中启用的 PassWall 及代理核心包
-        packages=(
-          luci-app-passwall
-          luci-i18n-passwall-zh-cn
-          sing-box
-          chinadns-ng
-          dns2socks
-          geoview
-          ipt2socks
-          microsocks
-          tcping
-        )
-
-        for pkg in "${packages[@]}"; do
-          mapfile -t found < <(find openwrt/bin/packages -type f -name "${pkg}_*.ipk" | sort)
-          if [ "${#found[@]}" -eq 0 ]; then
-            echo "::error::未找到编译产物：${pkg}"
-            exit 1
-          fi
-          for file in "${found[@]}"; do
-            cp -f "$file" passwall-ipk/
-          done
-        done
-
-        cp openwrt/.config passwall-ipk/config.buildinfo
-        git -C openwrt rev-parse HEAD > passwall-ipk/immortalwrt-commit.txt
-        {
-          echo "设备：Qihoo 360T7"
-          echo "目标平台：mediatek/filogic"
-          echo "架构：aarch64_cortex-a53"
-          echo "内核源码分支：openwrt-24.10-6.6"
-          echo "PassWall 源码：Openwrt-Passwall（按本工作流 feeds 构建）"
-          echo "ImmortalWrt 提交：$(cat passwall-ipk/immortalwrt-commit.txt)"
-          echo
-          echo "本压缩包仅包含 PassWall LuCI、中文界面及配置启用的代理核心/辅助程序 IPK。"
-          echo "安装前请确认路由器系统与本次构建的用户态 ABI 兼容；不要安装不匹配的 kmod。"
-        } > passwall-ipk/安装说明.txt
-
-        (cd passwall-ipk && sha256sum *.ipk > SHA256SUMS)
-        archive="passwall-ipk-360t7-$(date +'%Y%m%d%H%M').tar.gz"
-        tar -czf "$archive" -C passwall-ipk .
-        sha256sum "$archive" > "${archive}.sha256"
-        echo "PASSWALL_ARCHIVE=$archive" >> "$GITHUB_ENV"
-        echo "status=success" >> "$GITHUB_OUTPUT"
-
     - name: Organize files
       id: organize
       if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
@@ -202,12 +149,6 @@ jobs:
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
         touch "${RELEASE_FILE}"
-        cat >> "${RELEASE_FILE}" <<'EOF'
-
-        ## 360T7 PassWall 独立安装包
-        本次构建额外提供 PassWall 独立 IPK 压缩包，包含 LuCI 界面、中文界面及配置启用的代理核心/辅助程序。
-        下载 `passwall-ipk-360t7-*.tar.gz`，解压后按安装说明操作；SHA256 校验文件随包提供。
-        EOF
 
         if [ "${UPLOAD_GOFILE}" = "true" ] && [ -n "${{ steps.gofile.outputs.url }}" ]; then
           echo "{U+0001F517} [GoFile](${{ steps.gofile.outputs.url }})" >> "${RELEASE_FILE}"
@@ -223,10 +164,7 @@ jobs:
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
         body_path: ${{ env.RELEASE_FILE }}
-        files: |
-          ${{ env.FIRMWARE }}/*
-          passwall-ipk-360t7-*.tar.gz
-          passwall-ipk-360t7-*.tar.gz.sha256
+        files: ${{ env.FIRMWARE }}/*
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@main
