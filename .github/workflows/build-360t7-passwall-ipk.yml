@@ -98,8 +98,10 @@ jobs:
           echo "===== 构建并安装目标工具链 ====="
           make -j"$(nproc)" toolchain/install
           echo "===== 检查 C 库与交叉编译器 ====="
-          test -n "$(find staging_dir/toolchain-* -path '*/lib/ld-musl-*.so*' -type f -print -quit)"
-          test -x "$(find staging_dir/toolchain-* -path '*/bin/*-gcc' -type f -print -quit)"
+          libc_loader="$(find staging_dir/toolchain-* -path '*/lib/ld-musl-*.so*' -print -quit)"
+          cross_gcc="$(find staging_dir/toolchain-* -path '*/bin/*-gcc' -print -quit)"
+          test -n "$libc_loader" && test -e "$libc_loader"
+          test -n "$cross_gcc" && test -x "$cross_gcc"
           df -h .
 
       - name: 仅编译 PassWall 及启用的代理组件
