@@ -115,6 +115,9 @@ jobs:
             luci-i18n-passwall-zh-cn
             sing-box
             nftables
+            libnftnl
+            libmnl
+            jansson
             ca-bundle
             chinadns-ng
             dns2socks
