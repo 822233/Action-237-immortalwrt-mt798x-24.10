@@ -139,6 +139,7 @@ jobs:
           echo "===== 按 OpenWrt 标准 kernel_oldconfig 同步 Linux 6.6 新增配置项（非交互式采用上游默认值） =====" | tee -a "$LOG"
           # /dev/null 会直接发送 EOF，部分 Kconfig 版本仍会因此以 syncconfig Error 1 退出。
           # 用空行逐项确认 Kconfig 默认值；单独检查 make 与日志管道状态，忽略 yes 的正常 SIGPIPE。
+          # 此次提交仅用于让 main 上的最新 Kconfig 修复进入 push 构建验证，不改变编译行为。
           set +e
           yes "" | make kernel_oldconfig V=s 2>&1 | tee -a "$LOG"
           kernel_oldconfig_status=("${PIPESTATUS[@]}")
