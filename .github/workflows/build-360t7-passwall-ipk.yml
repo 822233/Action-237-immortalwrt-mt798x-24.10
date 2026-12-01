@@ -81,7 +81,9 @@ jobs:
           # 保留 32 位兼容支持，并明确启用 Linux 6.6 新增的 ARM64 兼容对齐修复选项。
           KERNEL_CONFIG="target/linux/mediatek/filogic/config-6.6"
           test -f "$KERNEL_CONFIG"
-          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y; do
+          # Linux 6.6 ARM64 Kconfig 在启用 32 位兼容后会显示 ARMv8 旧指令模拟菜单；
+          # 按上游各选项“If unsure, say Y”的建议显式配置，避免 syncconfig 进入交互提示。
+          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
             grep -qxF "$option" "$KERNEL_CONFIG" || printf '%s\n' "$option" >> "$KERNEL_CONFIG"
           done
           # Sing-box 1.14.6 要求 Go 1.26。关闭 gVisor 可选构建，避免引入额外 kmod-tun 运行依赖。
