@@ -99,8 +99,8 @@ jobs:
           set -Eeuo pipefail
           cd "$GITHUB_WORKSPACE"
           mkdir -p passwall-ipk
-          find openwrt/bin/packages openwrt/bin/targets -type f -name 'luci-app-passwall_*.ipk' -print > /tmp/passwall-app.txt
-          find openwrt/bin/packages openwrt/bin/targets -type f -name 'luci-i18n-passwall-zh-cn_*.ipk' -print > /tmp/passwall-zh.txt
+          find openwrt/bin/packages -type f -name 'luci-app-passwall_*.ipk' -print > /tmp/passwall-app.txt
+          find openwrt/bin/packages -type f -name 'luci-i18n-passwall-zh-cn_*.ipk' -print > /tmp/passwall-zh.txt
           app_count=$(wc -l < /tmp/passwall-app.txt)
           lang_count=$(wc -l < /tmp/passwall-zh.txt)
           if [ "$app_count" -ne 1 ] || [ "$lang_count" -ne 1 ]; then
