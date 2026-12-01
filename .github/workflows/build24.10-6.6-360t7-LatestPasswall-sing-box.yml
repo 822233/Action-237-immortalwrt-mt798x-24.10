@@ -13,9 +13,6 @@
 name: Build immortalwrt24.10-6.6 360T7 Latest Passwall+Sing-box
 
 on:
-  push:
-    paths:
-      - '.github/workflows/build24.10-6.6-360t7-LatestPasswall-sing-box.yml'
   repository_dispatch:
   workflow_dispatch:
 
@@ -119,39 +116,6 @@ jobs:
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
 
 
-    - name: 提取 PassWall 主程序和简体中文界面 IPK
-      id: passwall_ipk
-      if: steps.compile.outputs.status == 'success' && !cancelled()
-      run: |
-        set -euo pipefail
-        mkdir -p "$GITHUB_WORKSPACE/passwall-ipk"
-        cd "$GITHUB_WORKSPACE"
-        find openwrt/bin/packages openwrt/bin/targets -type f -name 'luci-app-passwall_*.ipk' -print > /tmp/passwall-app.txt
-        find openwrt/bin/packages openwrt/bin/targets -type f -name 'luci-i18n-passwall-zh-cn_*.ipk' -print > /tmp/passwall-zh.txt
-        app_count=$(wc -l < /tmp/passwall-app.txt)
-        lang_count=$(wc -l < /tmp/passwall-zh.txt)
-        if [ "$app_count" -ne 1 ] || [ "$lang_count" -ne 1 ]; then
-          echo "错误：每种 IPK 必须恰好找到一个。"
-          echo "luci-app-passwall: $app_count"
-          echo "luci-i18n-passwall-zh-cn: $lang_count"
-          cat /tmp/passwall-app.txt /tmp/passwall-zh.txt
-          exit 1
-        fi
-        cp "$(cat /tmp/passwall-app.txt)" "$GITHUB_WORKSPACE/passwall-ipk/"
-        cp "$(cat /tmp/passwall-zh.txt)" "$GITHUB_WORKSPACE/passwall-ipk/"
-        cd "$GITHUB_WORKSPACE/passwall-ipk"
-        sha256sum ./*.ipk > SHA256SUMS
-        tar -czf "$GITHUB_WORKSPACE/PassWall_360T7_2IPK.tar.gz" ./*.ipk SHA256SUMS
-        echo "archive=$GITHUB_WORKSPACE/PassWall_360T7_2IPK.tar.gz" >> "$GITHUB_OUTPUT"
-        ls -lh ./*.ipk SHA256SUMS
-
-    - name: 上传 PassWall 两个 IPK 独立附件
-      uses: actions/upload-artifact@main
-      if: steps.passwall_ipk.outputs.archive != '' && !cancelled()
-      with:
-        name: PassWall_360T7_2IPK
-        path: PassWall_360T7_2IPK.tar.gz
-        if-no-files-found: error
     - name: Check space usage
       if: (!cancelled())
       run: df -hT
@@ -200,9 +164,7 @@ jobs:
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
         body_path: ${{ env.RELEASE_FILE }}
-        files: |
-          ${{ env.FIRMWARE }}/*
-          PassWall_360T7_2IPK.tar.gz
+        files: ${{ env.FIRMWARE }}/*
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@main
