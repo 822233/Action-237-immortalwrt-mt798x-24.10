@@ -137,18 +137,29 @@ jobs:
           echo "交叉编译器：$CROSS_GCC" | tee -a "$LOG"
           "$CROSS_GCC" --version 2>&1 | head -n 2 | tee -a "$LOG"
           echo "===== 按 OpenWrt 标准 kernel_oldconfig 同步 Linux 6.6 新增配置项（非交互式采用上游默认值） =====" | tee -a "$LOG"
-          make kernel_oldconfig V=s </dev/null 2>&1 | tee -a "$LOG"
+          # /dev/null 会直接发送 EOF，部分 Kconfig 版本仍会因此以 syncconfig Error 1 退出。
+          # 用空行逐项确认 Kconfig 默认值；单独检查 make 与日志管道状态，忽略 yes 的正常 SIGPIPE。
+          set +e
+          yes "" | make kernel_oldconfig V=s 2>&1 | tee -a "$LOG"
+          kernel_oldconfig_status=("${PIPESTATUS[@]}")
+          set -e
+          if [ "${kernel_oldconfig_status[1]}" -ne 0 ] || [ "${kernel_oldconfig_status[2]}" -ne 0 ]; then
+            echo "::error::kernel_oldconfig 失败，make 状态=${kernel_oldconfig_status[1]}，日志状态=${kernel_oldconfig_status[2]}"
+            exit 1
+          fi
           KERNEL_DIR="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 1 -type d -name 'linux-6.6.*' -print -quit)"
           test -n "$KERNEL_DIR"
-          grep -qx 'CONFIG_COMPAT=y' "$KERNEL_DIR/.config"
-          grep -qx 'CONFIG_COMPAT_ALIGNMENT_FIXUPS=y' "$KERNEL_DIR/.config"
+          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
+            grep -qx "$option" "$KERNEL_DIR/.config" || { echo "::error::内核配置缺失：$option"; exit 1; }
+          done
           echo "===== kernel_oldconfig 已确认 32 位兼容及对齐修复选项，开始 360T7 Linux 6.6 内核编译 =====" | tee -a "$LOG"
           make target/linux/compile V=s 2>&1 | tee -a "$LOG"
           KERNEL_DOT_CONFIG="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 2 -path '*/linux-6.6.*/.config' -print -quit)"
           test -n "$KERNEL_DOT_CONFIG"
-          grep -qx 'CONFIG_COMPAT=y' "$KERNEL_DOT_CONFIG"
-          grep -qx 'CONFIG_COMPAT_ALIGNMENT_FIXUPS=y' "$KERNEL_DOT_CONFIG"
-          echo "内核配置验证通过：CONFIG_COMPAT=y，CONFIG_COMPAT_ALIGNMENT_FIXUPS=y" | tee -a "$LOG"
+          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
+            grep -qx "$option" "$KERNEL_DOT_CONFIG" || { echo "::error::最终内核配置缺失：$option"; exit 1; }
+          done
+          echo "内核配置验证通过：32 位兼容、对齐修复及 ARMv8 兼容指令模拟选项全部生效" | tee -a "$LOG"
 
       - name: 按作者原流程完整编译（仅提取 PassWall 软件包发布）
         run: |
