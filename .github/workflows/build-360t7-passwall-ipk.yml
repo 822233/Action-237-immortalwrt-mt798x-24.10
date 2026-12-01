@@ -88,7 +88,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           cd openwrt
-          echo "仅执行 PassWall 软件包目标，不执行 make、target/linux/compile 或固件镜像构建。"
+          echo "先构建软件包所需的宿主机工具，再仅编译 PassWall 软件包；不执行固件镜像构建。"
+          make tools/install -j"$(nproc)" V=s
           make package/passwall-luci/luci-app-passwall/compile -j"$(nproc)" V=s
           echo "package_build=success" >> "$GITHUB_OUTPUT"
 
