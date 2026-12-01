@@ -13,6 +13,9 @@
 name: Build immortalwrt24.10-6.6 360T7 Latest Passwall+Sing-box
 
 on:
+  push:
+    paths:
+      - '.github/workflows/build24.10-6.6-360t7-LatestPasswall-sing-box.yml'
   repository_dispatch:
   workflow_dispatch:
 
