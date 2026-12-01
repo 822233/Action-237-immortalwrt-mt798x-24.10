@@ -1,4 +1,4 @@
-name: 360T7 PassWall 独立 IPK 构建
+name: 360T7 PassWall 双 IPK 单独构建
 
 on:
   workflow_dispatch:
@@ -17,658 +17,140 @@ permissions:
 env:
   REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-6.6
   REPO_BRANCH: openwrt-24.10-6.6
+  FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: 2410-6.6-360t7-passwall-sing-box.config
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: 2410-6.6-diy-part2-6-1-pw.sh
   TZ: Asia/Shanghai
 
 jobs:
-  build-passwall:
+  build-passwall-ipk:
     runs-on: ubuntu-22.04
     steps:
       - name: 检出仓库
         uses: actions/checkout@v4
 
-      - name: 安装编译依赖
+      - name: 安装原项目所需编译依赖
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update
-          sudo apt-get install -y ack asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler flex gawk gettext gcc-multilib g++-multilib git gnutls-dev gperf help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm make ninja-build p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils rsync scons squashfs-tools subversion swig texinfo unzip wget xmlto xxd zlib1g-dev zstd
+          sudo apt-get install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
           sudo timedatectl set-timezone "$TZ"
           sudo mkdir -p /workdir
-          sudo chown "$USER:$USER" /workdir
+          sudo chown "$USER:$GROUPS" /workdir
 
-      - name: 获取 ImmortalWrt 源码
+      - name: 获取原作者 ImmortalWrt 源码
         working-directory: /workdir
         run: |
-          git clone --depth=1 -b "$REPO_BRANCH" "$REPO_URL" openwrt
+          git clone "$REPO_URL" -b "$REPO_BRANCH" openwrt
           ln -s /workdir/openwrt "$GITHUB_WORKSPACE/openwrt"
 
-      - name: 加载作者自定义 feeds
+      - name: 加载原作者 feeds 配置
         run: |
-          if [ -f "$GITHUB_WORKSPACE/feeds.conf.default" ]; then
-            cp "$GITHUB_WORKSPACE/feeds.conf.default" openwrt/feeds.conf.default
+          if [ -e "$FEEDS_CONF" ]; then
+            mv "$FEEDS_CONF" openwrt/feeds.conf.default
           fi
           chmod +x "$DIY_P1_SH"
           cd openwrt
           "$GITHUB_WORKSPACE/$DIY_P1_SH"
 
-      - name: 更新 feeds 和 Go 工具链
+      - name: 更新原作者 feeds
         run: |
           cd openwrt
           ./scripts/feeds update -a
           rm -rf feeds/packages/lang/golang
-          git clone --depth=1 https://github.com/kenzok8/golang -b 1.26 feeds/packages/lang/golang
+          git clone https://github.com/kenzok8/golang -b 1.25 feeds/packages/lang/golang
 
-      - name: 安装 feeds 和作者 PassWall 源码
+      - name: 安装 feeds 和原作者 PassWall 源码
         run: |
           cd openwrt
           ./scripts/feeds install -a
-
-          # 使用作者原工作流指定的 PassWall 软件包仓库
           rm -rf feeds/packages/net/{xray-core,v2ray-geodata,sing-box,chinadns-ng,dns2socks,hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,simple-obfs,tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls}
-          git clone --depth=1 https://github.com/Openwrt-Passwall/openwrt-passwall-packages package/passwall-packages
+          git clone https://github.com/Openwrt-Passwall/openwrt-passwall-packages package/passwall-packages
           rm -rf feeds/luci/applications/luci-app-passwall
-          git clone --depth=1 https://github.com/Openwrt-Passwall/openwrt-passwall package/passwall-luci
+          git clone https://github.com/Openwrt-Passwall/openwrt-passwall package/passwall-luci
 
-      - name: 加载 360T7 作者编译配置
+      - name: 加载 360T7 原始配置
         run: |
           cp "$CONFIG_FILE" openwrt/.config
           chmod +x "$DIY_P2_SH"
           cd openwrt
           "$GITHUB_WORKSPACE/$DIY_P2_SH"
-          # 保留 32 位兼容支持，并明确启用 Linux 6.6 新增的 ARM64 兼容对齐修复选项。
-          KERNEL_CONFIG="target/linux/mediatek/filogic/config-6.6"
-          test -f "$KERNEL_CONFIG"
-          # Linux 6.6 ARM64 Kconfig 在启用 32 位兼容后会显示 ARMv8 旧指令模拟菜单；
-          # 按上游各选项“If unsure, say Y”的建议显式配置，避免 syncconfig 进入交互提示。
-          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
-            grep -qxF "$option" "$KERNEL_CONFIG" || printf '%s\n' "$option" >> "$KERNEL_CONFIG"
-          done
-          # 保留原始配置中的 Sing-box gVisor 与内置 Tailscale 功能，不覆盖作者原有选项。
-          # Sing-box 1.14.6 使用 Go 1.26；其 gVisor/Tailscale 组件通过 with_gvisor、with_tailscale 构建标签启用。
-          grep -q '^CONFIG_SING_BOX_BUILD_GVISOR=y$' .config
-          grep -q '^CONFIG_SING_BOX_BUILD_TAILSCALE=y$' .config
-          mkdir -p "$GITHUB_WORKSPACE/build-logs"
-          : > "$GITHUB_WORKSPACE/build-logs/kernel-360t7.log"
-          printf '完整固件构建尚未开始；若内核阶段失败，此文件保留阶段状态。\n' > "$GITHUB_WORKSPACE/build-logs/build-360t7.log"
           make defconfig
-          grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
-          grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
-          grep -q '^CONFIG_PACKAGE_sing-box=y$' .config
-      - name: 下载所需源码包
-        run: |
-          cd openwrt
-          make download -j8
-          find dl -size -1024c -exec rm -f {} +
+          grep -qx 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-app-passwall=y' .config
+          grep -qx 'CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y' .config
+          grep -qx 'CONFIG_LUCI_LANG_zh_Hans=y' .config
 
-      - name: 单独编译内核并保存内核诊断日志
+      - name: 仅编译 PassWall 主程序及其中文翻译包
+        id: compile
         run: |
           set -Eeuo pipefail
           cd openwrt
-          LOG="$GITHUB_WORKSPACE/build-logs/kernel-360t7.log"
-          : > "$LOG"
-          {
-            echo "===== 360T7 Linux 6.6 内核编译诊断 ====="
-            echo "源码分支：$REPO_BRANCH"
-            echo "开始时间：$(date -Is)"
-            echo "内核配置片段：target/linux/mediatek/filogic/config-6.6"
-            grep -E '^CONFIG_(COMPAT|COMPAT_ALIGNMENT_FIXUPS)=' target/linux/mediatek/filogic/config-6.6
-          } | tee -a "$LOG"
-          echo "===== 先构建内核配置生成所需的宿主机工具 m4 / flex =====" | tee -a "$LOG"
-          make tools/m4/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/m4
-          staging_dir/host/bin/m4 --version 2>&1 | head -n 2 | tee -a "$LOG"
-          make tools/flex/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/flex
-          staging_dir/host/bin/flex --version 2>&1 | tee -a "$LOG"
-          echo "===== 构建内核 Kconfig 所需的宿主机工具 bison =====" | tee -a "$LOG"
-          make tools/bison/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/bison
-          test -s staging_dir/host/share/bison/m4sugar/m4sugar.m4
-          test -s staging_dir/host/share/bison/skeletons/bison.m4
-          staging_dir/host/bin/bison --version 2>&1 | head -n 2 | tee -a "$LOG"
-          echo "===== 宿主机工具检查通过；先执行上游标准 prepare_kernel_conf，确保交叉工具链已安装 =====" | tee -a "$LOG"
-          make prepare_kernel_conf V=s 2>&1 | tee -a "$LOG"
-          CROSS_GCC="$(find staging_dir -name aarch64-openwrt-linux-musl-gcc -print -quit)"
-          test -n "$CROSS_GCC"
-          echo "交叉编译器：$CROSS_GCC" | tee -a "$LOG"
-          "$CROSS_GCC" --version 2>&1 | head -n 2 | tee -a "$LOG"
-          echo "===== 按 OpenWrt 标准 kernel_oldconfig 同步 Linux 6.6 新增配置项（非交互式采用上游默认值） =====" | tee -a "$LOG"
-          # /dev/null 会直接发送 EOF，部分 Kconfig 版本仍会因此以 syncconfig Error 1 退出。
-          # 用空行逐项确认 Kconfig 默认值；单独检查 make 与日志管道状态，忽略 yes 的正常 SIGPIPE。
-          # 此次提交仅用于让 main 上的最新 Kconfig 修复进入 push 构建验证，不改变编译行为。
-          set +e
-          yes "" | make kernel_oldconfig V=s 2>&1 | tee -a "$LOG"
-          kernel_oldconfig_status=("${PIPESTATUS[@]}")
-          set -e
-          if [ "${kernel_oldconfig_status[1]}" -ne 0 ] || [ "${kernel_oldconfig_status[2]}" -ne 0 ]; then
-            echo "::error::kernel_oldconfig 失败，make 状态=${kernel_oldconfig_status[1]}，日志状态=${kernel_oldconfig_status[2]}"
-            exit 1
-          fi
-          KERNEL_DIR="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 1 -type d -name 'linux-6.6.*' -print -quit)"
-          test -n "$KERNEL_DIR"
-          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
-            grep -qx "$option" "$KERNEL_DIR/.config" || { echo "::error::内核配置缺失：$option"; exit 1; }
-          done
-          echo "===== kernel_oldconfig 已确认 32 位兼容及对齐修复选项，开始 360T7 Linux 6.6 内核编译 =====" | tee -a "$LOG"
-          make target/linux/compile V=s 2>&1 | tee -a "$LOG"
-          KERNEL_DOT_CONFIG="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 2 -path '*/linux-6.6.*/.config' -print -quit)"
-          test -n "$KERNEL_DOT_CONFIG"
-          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
-            grep -qx "$option" "$KERNEL_DOT_CONFIG" || { echo "::error::最终内核配置缺失：$option"; exit 1; }
-          done
-          echo "内核配置验证通过：32 位兼容、对齐修复及 ARMv8 兼容指令模拟选项全部生效" | tee -a "$LOG"
+          echo "仅执行 PassWall 软件包目标，不执行 make、target/linux/compile 或固件镜像构建。"
+          make package/passwall-luci/luci-app-passwall/compile -j"$(nproc)" V=s
+          echo "package_build=success" >> "$GITHUB_OUTPUT"
 
-      - name: 按作者原流程完整编译（仅提取 PassWall 软件包发布）
-        run: |
-          set -Eeuo pipefail
-          cd openwrt
-          BUILD_LOG="$GITHUB_WORKSPACE/build-logs/build-360t7.log"
-          : > "$BUILD_LOG"
-          run_make() {
-            set +e
-            make "$@" 2>&1 | tee -a "$BUILD_LOG"
-            local rc=${PIPESTATUS[0]}
-            set -e
-            return "$rc"
-          }
-          echo "===== 使用作者已验证的完整 360T7 配置编译 =====" | tee -a "$BUILD_LOG"
-          echo "开始时间：$(date -Is)" | tee -a "$BUILD_LOG"
-          if run_make -j"$(nproc)"; then
-            :
-          elif run_make -j1; then
-            :
-          else
-            run_make -j1 V=s || exit $?
-          fi
-          echo "===== 固件内部构建完成；本工作流只提取 PassWall IPK =====" | tee -a "$BUILD_LOG"
-          test -d bin/packages/aarch64_cortex-a53
-          test -d bin/targets/mediatek/filogic/packages
-          df -h . 2>&1 | tee -a "$BUILD_LOG"
-
-      - name: 上传完整构建与内核诊断日志
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: 360T7-构建诊断日志-${{ github.run_number }}
-          path: |
-            build-logs/kernel-360t7.log
-            build-logs/build-360t7.log
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: 整理 IPK、安装说明和校验值
+      - name: 只提取两个指定 IPK 并校验
+        id: package
+        if: steps.compile.outputs.package_build == 'success'
         run: |
           set -Eeuo pipefail
           cd "$GITHUB_WORKSPACE"
           mkdir -p passwall-ipk
-          # PassWall 主程序、作者配置启用的核心，以及 LuCI Depends 中的用户态依赖
-          packages=(
-            luci-app-passwall
-            luci-i18n-passwall-zh-cn
-            sing-box
-            kmod-inet-diag
-            kmod-netlink-diag
-            kmod-tun
-            nftables
-            libnftnl
-            libmnl
-            jansson
-            ca-bundle
-            chinadns-ng
-            dns2socks
-            geoview
-            ipt2socks
-            microsocks
-            tcping
-            coreutils
-            coreutils-base64
-            coreutils-nohup
-            coreutils-timeout
-            curl
-            dnsmasq-full
-            ip-full
-            libuci-lua
-            lua
-            luci-compat
-            luci-lib-jsonc
-            resolveip
-            lyaml
-          )
-          for pkg in "${packages[@]}"; do
-            mapfile -t found < <(find openwrt/bin/packages openwrt/bin/targets/mediatek/filogic/packages -type f -name "${pkg}_*.ipk" 2>/dev/null | sort)
-            if [ "${#found[@]}" -eq 0 ]; then
-              echo "::error::编译产物缺失：${pkg}"
-              exit 1
-            fi
-            for file in "${found[@]}"; do
-              cp -f "$file" passwall-ipk/
-            done
-          done
-          cp openwrt/.config passwall-ipk/config.buildinfo
-          git -C openwrt rev-parse HEAD > passwall-ipk/immortalwrt-commit.txt
-          {
-            echo "设备：Qihoo 360T7"
-            echo "目标平台：mediatek/filogic"
-            echo "软件包架构：aarch64_cortex-a53（另含 all 架构包，如适用）"
-            echo "Go 工具链：1.26"
-            echo "Sing-box：保留原始配置中的 gVisor、Tailscale、QUIC、uTLS、WireGuard 等已启用功能"
-            echo "内核模块：包含 Sing-box 依赖的 kmod-inet-diag、kmod-netlink-diag、kmod-tun；安装前必须核对 kernel 依赖版本与路由器完全一致"
-            echo "源码分支：openwrt-24.10-6.6"
-            echo "ImmortalWrt 提交：$(cat passwall-ipk/immortalwrt-commit.txt)"
-            echo
-            echo "本次沿用作者原始 360T7 配置执行完整编译，只提取 PassWall 相关 IPK，不发布整套固件。"
-            echo "压缩包包含 PassWall 所需内核模块；kmod 与内核版本强绑定，安装前必须确认路由器 kernel 包版本完全匹配，否则禁止安装这些 kmod。"
-          } > passwall-ipk/安装说明.txt
-          (cd passwall-ipk && sha256sum *.ipk > SHA256SUMS)
-          archive="PassWall_IPK_360T7.tar.gz"
-          tar -czf "$archive" -C passwall-ipk .
-          sha256sum "$archive" > "${archive}.sha256"
-          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
-
-      - name: 发布独立 PassWall IPK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: "passwall-360t7"
-          name: "360T7 PassWall 独立安装包 ${{ github.run_number }}"
-          body: |
-            本次仅构建 360T7 对应的 PassWall 软件包，不刷写、不发布整套固件。
-
-            沿用原始 360T7 配置，保留 Sing-box gVisor、Tailscale 等功能，并收集 PassWall 运行依赖。压缩包中的 kmod 仅适用于完全匹配的内核版本，安装前必须核对 kernel 依赖。
-
-            压缩包内含构建配置、源码提交信息、安装说明和 IPK SHA256 校验值。安装前请确认系统版本及用户态 ABI 兼容。
-          make_latest: false
-          overwrite_files: true
-          files: |
-            PassWall_IPK_360T7.tar.gz
-            PassWall_IPK_360T7.tar.gz.sha256
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} .config
-          grep -q '^CONFIG_SING_BOX_BUILD_TAILSCALE=y          mkdir -p "$GITHUB_WORKSPACE/build-logs"
-          : > "$GITHUB_WORKSPACE/build-logs/kernel-360t7.log"
-          printf '完整固件构建尚未开始；若内核阶段失败，此文件保留阶段状态。\n' > "$GITHUB_WORKSPACE/build-logs/build-360t7.log"
-          make defconfig
-          grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
-          grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
-          grep -q '^CONFIG_PACKAGE_sing-box=y$' .config
-      - name: 下载所需源码包
-        run: |
-          cd openwrt
-          make download -j8
-          find dl -size -1024c -exec rm -f {} +
-
-      - name: 单独编译内核并保存内核诊断日志
-        run: |
-          set -Eeuo pipefail
-          cd openwrt
-          LOG="$GITHUB_WORKSPACE/build-logs/kernel-360t7.log"
-          : > "$LOG"
-          {
-            echo "===== 360T7 Linux 6.6 内核编译诊断 ====="
-            echo "源码分支：$REPO_BRANCH"
-            echo "开始时间：$(date -Is)"
-            echo "内核配置片段：target/linux/mediatek/filogic/config-6.6"
-            grep -E '^CONFIG_(COMPAT|COMPAT_ALIGNMENT_FIXUPS)=' target/linux/mediatek/filogic/config-6.6
-          } | tee -a "$LOG"
-          echo "===== 先构建内核配置生成所需的宿主机工具 m4 / flex =====" | tee -a "$LOG"
-          make tools/m4/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/m4
-          staging_dir/host/bin/m4 --version 2>&1 | head -n 2 | tee -a "$LOG"
-          make tools/flex/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/flex
-          staging_dir/host/bin/flex --version 2>&1 | tee -a "$LOG"
-          echo "===== 构建内核 Kconfig 所需的宿主机工具 bison =====" | tee -a "$LOG"
-          make tools/bison/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/bison
-          test -s staging_dir/host/share/bison/m4sugar/m4sugar.m4
-          test -s staging_dir/host/share/bison/skeletons/bison.m4
-          staging_dir/host/bin/bison --version 2>&1 | head -n 2 | tee -a "$LOG"
-          echo "===== 宿主机工具检查通过；先执行上游标准 prepare_kernel_conf，确保交叉工具链已安装 =====" | tee -a "$LOG"
-          make prepare_kernel_conf V=s 2>&1 | tee -a "$LOG"
-          CROSS_GCC="$(find staging_dir -name aarch64-openwrt-linux-musl-gcc -print -quit)"
-          test -n "$CROSS_GCC"
-          echo "交叉编译器：$CROSS_GCC" | tee -a "$LOG"
-          "$CROSS_GCC" --version 2>&1 | head -n 2 | tee -a "$LOG"
-          echo "===== 按 OpenWrt 标准 kernel_oldconfig 同步 Linux 6.6 新增配置项（非交互式采用上游默认值） =====" | tee -a "$LOG"
-          # /dev/null 会直接发送 EOF，部分 Kconfig 版本仍会因此以 syncconfig Error 1 退出。
-          # 用空行逐项确认 Kconfig 默认值；单独检查 make 与日志管道状态，忽略 yes 的正常 SIGPIPE。
-          # 此次提交仅用于让 main 上的最新 Kconfig 修复进入 push 构建验证，不改变编译行为。
-          set +e
-          yes "" | make kernel_oldconfig V=s 2>&1 | tee -a "$LOG"
-          kernel_oldconfig_status=("${PIPESTATUS[@]}")
-          set -e
-          if [ "${kernel_oldconfig_status[1]}" -ne 0 ] || [ "${kernel_oldconfig_status[2]}" -ne 0 ]; then
-            echo "::error::kernel_oldconfig 失败，make 状态=${kernel_oldconfig_status[1]}，日志状态=${kernel_oldconfig_status[2]}"
+          find openwrt/bin/packages openwrt/bin/targets -type f -name 'luci-app-passwall_*.ipk' -print > /tmp/passwall-app.txt
+          find openwrt/bin/packages openwrt/bin/targets -type f -name 'luci-i18n-passwall-zh-cn_*.ipk' -print > /tmp/passwall-zh.txt
+          app_count=$(wc -l < /tmp/passwall-app.txt)
+          lang_count=$(wc -l < /tmp/passwall-zh.txt)
+          if [ "$app_count" -ne 1 ] || [ "$lang_count" -ne 1 ]; then
+            echo "::error::两个目标 IPK 必须各生成一个；主程序=$app_count，中文包=$lang_count"
+            cat /tmp/passwall-app.txt /tmp/passwall-zh.txt
             exit 1
           fi
-          KERNEL_DIR="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 1 -type d -name 'linux-6.6.*' -print -quit)"
-          test -n "$KERNEL_DIR"
-          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
-            grep -qx "$option" "$KERNEL_DIR/.config" || { echo "::error::内核配置缺失：$option"; exit 1; }
+          cp "$(cat /tmp/passwall-app.txt)" passwall-ipk/
+          cp "$(cat /tmp/passwall-zh.txt)" passwall-ipk/
+          cd passwall-ipk
+          for f in ./*.ipk; do
+            echo "===== $f ====="
+            ar t "$f"
+            ar p "$f" control.tar.gz | tar -xzOf - ./control | grep -E '^(Package|Version|Architecture|Depends):'
           done
-          echo "===== kernel_oldconfig 已确认 32 位兼容及对齐修复选项，开始 360T7 Linux 6.6 内核编译 =====" | tee -a "$LOG"
-          make target/linux/compile V=s 2>&1 | tee -a "$LOG"
-          KERNEL_DOT_CONFIG="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 2 -path '*/linux-6.6.*/.config' -print -quit)"
-          test -n "$KERNEL_DOT_CONFIG"
-          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
-            grep -qx "$option" "$KERNEL_DOT_CONFIG" || { echo "::error::最终内核配置缺失：$option"; exit 1; }
-          done
-          echo "内核配置验证通过：32 位兼容、对齐修复及 ARMv8 兼容指令模拟选项全部生效" | tee -a "$LOG"
-
-      - name: 按作者原流程完整编译（仅提取 PassWall 软件包发布）
-        run: |
-          set -Eeuo pipefail
-          cd openwrt
-          BUILD_LOG="$GITHUB_WORKSPACE/build-logs/build-360t7.log"
-          : > "$BUILD_LOG"
-          run_make() {
-            set +e
-            make "$@" 2>&1 | tee -a "$BUILD_LOG"
-            local rc=${PIPESTATUS[0]}
-            set -e
-            return "$rc"
-          }
-          echo "===== 使用作者已验证的完整 360T7 配置编译 =====" | tee -a "$BUILD_LOG"
-          echo "开始时间：$(date -Is)" | tee -a "$BUILD_LOG"
-          if run_make -j"$(nproc)"; then
-            :
-          elif run_make -j1; then
-            :
-          else
-            run_make -j1 V=s || exit $?
-          fi
-          echo "===== 固件内部构建完成；本工作流只提取 PassWall IPK =====" | tee -a "$BUILD_LOG"
-          test -d bin/packages/aarch64_cortex-a53
-          test -d bin/targets/mediatek/filogic/packages
-          df -h . 2>&1 | tee -a "$BUILD_LOG"
-
-      - name: 上传完整构建与内核诊断日志
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: 360T7-构建诊断日志-${{ github.run_number }}
-          path: |
-            build-logs/kernel-360t7.log
-            build-logs/build-360t7.log
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: 整理 IPK、安装说明和校验值
-        run: |
-          set -Eeuo pipefail
+          sha256sum ./*.ipk > SHA256SUMS
+          tar -czf "$GITHUB_WORKSPACE/PassWall_360T7_2IPK.tar.gz" ./*.ipk SHA256SUMS
           cd "$GITHUB_WORKSPACE"
-          mkdir -p passwall-ipk
-          # PassWall 主程序、作者配置启用的核心，以及 LuCI Depends 中的用户态依赖
-          packages=(
-            luci-app-passwall
-            luci-i18n-passwall-zh-cn
-            sing-box
-            nftables
-            libnftnl
-            libmnl
-            jansson
-            ca-bundle
-            chinadns-ng
-            dns2socks
-            geoview
-            ipt2socks
-            microsocks
-            tcping
-            coreutils
-            coreutils-base64
-            coreutils-nohup
-            coreutils-timeout
-            curl
-            dnsmasq-full
-            ip-full
-            libuci-lua
-            lua
-            luci-compat
-            luci-lib-jsonc
-            resolveip
-            lyaml
-          )
-          for pkg in "${packages[@]}"; do
-            mapfile -t found < <(find openwrt/bin/packages openwrt/bin/targets/mediatek/filogic/packages -type f -name "${pkg}_*.ipk" 2>/dev/null | sort)
-            if [ "${#found[@]}" -eq 0 ]; then
-              echo "::error::编译产物缺失：${pkg}"
-              exit 1
-            fi
-            for file in "${found[@]}"; do
-              cp -f "$file" passwall-ipk/
-            done
-          done
-          cp openwrt/.config passwall-ipk/config.buildinfo
-          git -C openwrt rev-parse HEAD > passwall-ipk/immortalwrt-commit.txt
-          {
-            echo "设备：Qihoo 360T7"
-            echo "目标平台：mediatek/filogic"
-            echo "软件包架构：aarch64_cortex-a53（另含 all 架构包，如适用）"
-            echo "Go 工具链：1.26"
-            echo "Sing-box：保留原始配置中的 gVisor、Tailscale、QUIC、uTLS、WireGuard 等已启用功能"
-            echo "内核模块：包含 Sing-box 依赖的 kmod-inet-diag、kmod-netlink-diag、kmod-tun；安装前必须核对 kernel 依赖版本与路由器完全一致"
-            echo "源码分支：openwrt-24.10-6.6"
-            echo "ImmortalWrt 提交：$(cat passwall-ipk/immortalwrt-commit.txt)"
-            echo
-            echo "本次只编译 PassWall 和作者配置启用的代理组件，不编译或发布固件。"
-            echo "安装前请确认路由器用户态 ABI 兼容；本压缩包不包含内核模块（kmod）。"
-          } > passwall-ipk/安装说明.txt
-          (cd passwall-ipk && sha256sum *.ipk > SHA256SUMS)
-          archive="PassWall_IPK_360T7.tar.gz"
-          tar -czf "$archive" -C passwall-ipk .
-          sha256sum "$archive" > "${archive}.sha256"
-          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          sha256sum PassWall_360T7_2IPK.tar.gz > PassWall_360T7_2IPK.tar.gz.sha256
+          ls -lh PassWall_360T7_2IPK.tar.gz PassWall_360T7_2IPK.tar.gz.sha256
 
-      - name: 发布独立 PassWall IPK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: "passwall-360t7"
-          name: "360T7 PassWall 独立安装包 ${{ github.run_number }}"
-          body: |
-            本次仅构建 360T7 对应的 PassWall 软件包，不刷写、不发布整套固件。
-
-            包含 PassWall 主界面、简体中文界面、作者配置启用的代理核心，以及 PassWall 所需的用户态依赖。内核模块不打包，避免与路由器内核 ABI 不匹配。
-
-            压缩包内含构建配置、源码提交信息、安装说明和 IPK SHA256 校验值。安装前请确认系统版本及用户态 ABI 兼容。
-          make_latest: false
-          overwrite_files: true
-          files: |
-            PassWall_IPK_360T7.tar.gz
-            PassWall_IPK_360T7.tar.gz.sha256
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} .config
-          mkdir -p "$GITHUB_WORKSPACE/build-logs"
-          : > "$GITHUB_WORKSPACE/build-logs/kernel-360t7.log"
-          printf '完整固件构建尚未开始；若内核阶段失败，此文件保留阶段状态。\n' > "$GITHUB_WORKSPACE/build-logs/build-360t7.log"
-          make defconfig
-          grep -Fq 'CONFIG_TARGET_mediatek_filogic_DEVICE_qihoo_360t7=y' .config
-          grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
-          grep -q '^CONFIG_PACKAGE_sing-box=y$' .config
-      - name: 下载所需源码包
-        run: |
-          cd openwrt
-          make download -j8
-          find dl -size -1024c -exec rm -f {} +
-
-      - name: 单独编译内核并保存内核诊断日志
-        run: |
-          set -Eeuo pipefail
-          cd openwrt
-          LOG="$GITHUB_WORKSPACE/build-logs/kernel-360t7.log"
-          : > "$LOG"
-          {
-            echo "===== 360T7 Linux 6.6 内核编译诊断 ====="
-            echo "源码分支：$REPO_BRANCH"
-            echo "开始时间：$(date -Is)"
-            echo "内核配置片段：target/linux/mediatek/filogic/config-6.6"
-            grep -E '^CONFIG_(COMPAT|COMPAT_ALIGNMENT_FIXUPS)=' target/linux/mediatek/filogic/config-6.6
-          } | tee -a "$LOG"
-          echo "===== 先构建内核配置生成所需的宿主机工具 m4 / flex =====" | tee -a "$LOG"
-          make tools/m4/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/m4
-          staging_dir/host/bin/m4 --version 2>&1 | head -n 2 | tee -a "$LOG"
-          make tools/flex/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/flex
-          staging_dir/host/bin/flex --version 2>&1 | tee -a "$LOG"
-          echo "===== 构建内核 Kconfig 所需的宿主机工具 bison =====" | tee -a "$LOG"
-          make tools/bison/compile V=s 2>&1 | tee -a "$LOG"
-          test -x staging_dir/host/bin/bison
-          test -s staging_dir/host/share/bison/m4sugar/m4sugar.m4
-          test -s staging_dir/host/share/bison/skeletons/bison.m4
-          staging_dir/host/bin/bison --version 2>&1 | head -n 2 | tee -a "$LOG"
-          echo "===== 宿主机工具检查通过；先执行上游标准 prepare_kernel_conf，确保交叉工具链已安装 =====" | tee -a "$LOG"
-          make prepare_kernel_conf V=s 2>&1 | tee -a "$LOG"
-          CROSS_GCC="$(find staging_dir -name aarch64-openwrt-linux-musl-gcc -print -quit)"
-          test -n "$CROSS_GCC"
-          echo "交叉编译器：$CROSS_GCC" | tee -a "$LOG"
-          "$CROSS_GCC" --version 2>&1 | head -n 2 | tee -a "$LOG"
-          echo "===== 按 OpenWrt 标准 kernel_oldconfig 同步 Linux 6.6 新增配置项（非交互式采用上游默认值） =====" | tee -a "$LOG"
-          # /dev/null 会直接发送 EOF，部分 Kconfig 版本仍会因此以 syncconfig Error 1 退出。
-          # 用空行逐项确认 Kconfig 默认值；单独检查 make 与日志管道状态，忽略 yes 的正常 SIGPIPE。
-          # 此次提交仅用于让 main 上的最新 Kconfig 修复进入 push 构建验证，不改变编译行为。
-          set +e
-          yes "" | make kernel_oldconfig V=s 2>&1 | tee -a "$LOG"
-          kernel_oldconfig_status=("${PIPESTATUS[@]}")
-          set -e
-          if [ "${kernel_oldconfig_status[1]}" -ne 0 ] || [ "${kernel_oldconfig_status[2]}" -ne 0 ]; then
-            echo "::error::kernel_oldconfig 失败，make 状态=${kernel_oldconfig_status[1]}，日志状态=${kernel_oldconfig_status[2]}"
-            exit 1
-          fi
-          KERNEL_DIR="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 1 -type d -name 'linux-6.6.*' -print -quit)"
-          test -n "$KERNEL_DIR"
-          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
-            grep -qx "$option" "$KERNEL_DIR/.config" || { echo "::error::内核配置缺失：$option"; exit 1; }
-          done
-          echo "===== kernel_oldconfig 已确认 32 位兼容及对齐修复选项，开始 360T7 Linux 6.6 内核编译 =====" | tee -a "$LOG"
-          make target/linux/compile V=s 2>&1 | tee -a "$LOG"
-          KERNEL_DOT_CONFIG="$(find build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic -maxdepth 2 -path '*/linux-6.6.*/.config' -print -quit)"
-          test -n "$KERNEL_DOT_CONFIG"
-          for option in CONFIG_COMPAT=y CONFIG_COMPAT_ALIGNMENT_FIXUPS=y CONFIG_ARMV8_DEPRECATED=y CONFIG_SWP_EMULATION=y CONFIG_CP15_BARRIER_EMULATION=y CONFIG_SETEND_EMULATION=y; do
-            grep -qx "$option" "$KERNEL_DOT_CONFIG" || { echo "::error::最终内核配置缺失：$option"; exit 1; }
-          done
-          echo "内核配置验证通过：32 位兼容、对齐修复及 ARMv8 兼容指令模拟选项全部生效" | tee -a "$LOG"
-
-      - name: 按作者原流程完整编译（仅提取 PassWall 软件包发布）
-        run: |
-          set -Eeuo pipefail
-          cd openwrt
-          BUILD_LOG="$GITHUB_WORKSPACE/build-logs/build-360t7.log"
-          : > "$BUILD_LOG"
-          run_make() {
-            set +e
-            make "$@" 2>&1 | tee -a "$BUILD_LOG"
-            local rc=${PIPESTATUS[0]}
-            set -e
-            return "$rc"
-          }
-          echo "===== 使用作者已验证的完整 360T7 配置编译 =====" | tee -a "$BUILD_LOG"
-          echo "开始时间：$(date -Is)" | tee -a "$BUILD_LOG"
-          if run_make -j"$(nproc)"; then
-            :
-          elif run_make -j1; then
-            :
-          else
-            run_make -j1 V=s || exit $?
-          fi
-          echo "===== 固件内部构建完成；本工作流只提取 PassWall IPK =====" | tee -a "$BUILD_LOG"
-          test -d bin/packages/aarch64_cortex-a53
-          test -d bin/targets/mediatek/filogic/packages
-          df -h . 2>&1 | tee -a "$BUILD_LOG"
-
-      - name: 上传完整构建与内核诊断日志
-        if: always()
+      - name: 上传可直接下载的构建附件
         uses: actions/upload-artifact@v4
+        if: steps.package.outcome == 'success'
         with:
-          name: 360T7-构建诊断日志-${{ github.run_number }}
+          name: PassWall_360T7_2IPK
           path: |
-            build-logs/kernel-360t7.log
-            build-logs/build-360t7.log
-          if-no-files-found: warn
-          retention-days: 14
+            PassWall_360T7_2IPK.tar.gz
+            PassWall_360T7_2IPK.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: 整理 IPK、安装说明和校验值
-        run: |
-          set -Eeuo pipefail
-          cd "$GITHUB_WORKSPACE"
-          mkdir -p passwall-ipk
-          # PassWall 主程序、作者配置启用的核心，以及 LuCI Depends 中的用户态依赖
-          packages=(
-            luci-app-passwall
-            luci-i18n-passwall-zh-cn
-            sing-box
-            nftables
-            libnftnl
-            libmnl
-            jansson
-            ca-bundle
-            chinadns-ng
-            dns2socks
-            geoview
-            ipt2socks
-            microsocks
-            tcping
-            coreutils
-            coreutils-base64
-            coreutils-nohup
-            coreutils-timeout
-            curl
-            dnsmasq-full
-            ip-full
-            libuci-lua
-            lua
-            luci-compat
-            luci-lib-jsonc
-            resolveip
-            lyaml
-          )
-          for pkg in "${packages[@]}"; do
-            mapfile -t found < <(find openwrt/bin/packages openwrt/bin/targets/mediatek/filogic/packages -type f -name "${pkg}_*.ipk" 2>/dev/null | sort)
-            if [ "${#found[@]}" -eq 0 ]; then
-              echo "::error::编译产物缺失：${pkg}"
-              exit 1
-            fi
-            for file in "${found[@]}"; do
-              cp -f "$file" passwall-ipk/
-            done
-          done
-          cp openwrt/.config passwall-ipk/config.buildinfo
-          git -C openwrt rev-parse HEAD > passwall-ipk/immortalwrt-commit.txt
-          {
-            echo "设备：Qihoo 360T7"
-            echo "目标平台：mediatek/filogic"
-            echo "软件包架构：aarch64_cortex-a53（另含 all 架构包，如适用）"
-            echo "Go 工具链：1.26"
-            echo "Sing-box：关闭可选 gVisor 和内置 Tailscale/DERP 集成，避免上游构建标签冲突及额外 kmod-tun 依赖"
-            echo "说明：不影响系统独立 tailscale 服务/软件包；仅 Sing-box 内置 Tailscale endpoint/DERP 功能不可用"
-            echo "源码分支：openwrt-24.10-6.6"
-            echo "ImmortalWrt 提交：$(cat passwall-ipk/immortalwrt-commit.txt)"
-            echo
-            echo "本次只编译 PassWall 和作者配置启用的代理组件，不编译或发布固件。"
-            echo "安装前请确认路由器用户态 ABI 兼容；本压缩包不包含内核模块（kmod）。"
-          } > passwall-ipk/安装说明.txt
-          (cd passwall-ipk && sha256sum *.ipk > SHA256SUMS)
-          archive="PassWall_IPK_360T7.tar.gz"
-          tar -czf "$archive" -C passwall-ipk .
-          sha256sum "$archive" > "${archive}.sha256"
-          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
-
-      - name: 发布独立 PassWall IPK
+      - name: 发布独立 PassWall IPK Release
         uses: softprops/action-gh-release@v2
+        if: steps.package.outcome == 'success'
         with:
-          tag_name: "passwall-360t7"
-          name: "360T7 PassWall 独立安装包 ${{ github.run_number }}"
+          tag_name: passwall-ipk-${{ github.run_number }}
+          name: 360T7 PassWall 双 IPK ${{ github.run_number }}
           body: |
-            本次仅构建 360T7 对应的 PassWall 软件包，不刷写、不发布整套固件。
+            本次仅构建并提取两个软件包，不构建固件镜像。
 
-            包含 PassWall 主界面、简体中文界面、作者配置启用的代理核心，以及 PassWall 所需的用户态依赖。内核模块不打包，避免与路由器内核 ABI 不匹配。
+            - luci-app-passwall
+            - luci-i18n-passwall-zh-cn
 
-            压缩包内含构建配置、源码提交信息、安装说明和 IPK SHA256 校验值。安装前请确认系统版本及用户态 ABI 兼容。
-          make_latest: false
-          overwrite_files: true
+            构建来源：${{ env.REPO_URL }}
+            源码分支：${{ env.REPO_BRANCH }}
+            目标设备：Qihoo 360T7 / MediaTek Filogic / aarch64_cortex-a53
+            内核配置基线：Linux 6.6
           files: |
-            PassWall_IPK_360T7.tar.gz
-            PassWall_IPK_360T7.tar.gz.sha256
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            PassWall_360T7_2IPK.tar.gz
+            PassWall_360T7_2IPK.tar.gz.sha256
+          fail_on_unmatched_files: true
+          make_latest: false
