@@ -88,7 +88,9 @@ jobs:
           done
           # 保留原始配置中的 Sing-box gVisor 与内置 Tailscale 功能，不覆盖作者原有选项。
           # Sing-box 1.14.6 使用 Go 1.26；其 gVisor/Tailscale 组件通过 with_gvisor、with_tailscale 构建标签启用。
-          grep -q '^CONFIG_SING_BOX_BUILD_GVISOR=y          mkdir -p "$GITHUB_WORKSPACE/build-logs"
+          grep -q '^CONFIG_SING_BOX_BUILD_GVISOR=y$' .config
+          grep -q '^CONFIG_SING_BOX_BUILD_TAILSCALE=y$' .config
+          mkdir -p "$GITHUB_WORKSPACE/build-logs"
           : > "$GITHUB_WORKSPACE/build-logs/kernel-360t7.log"
           printf '完整固件构建尚未开始；若内核阶段失败，此文件保留阶段状态。\n' > "$GITHUB_WORKSPACE/build-logs/build-360t7.log"
           make defconfig
@@ -445,8 +447,8 @@ jobs:
             echo "目标平台：mediatek/filogic"
             echo "软件包架构：aarch64_cortex-a53（另含 all 架构包，如适用）"
             echo "Go 工具链：1.26"
-            echo "Sing-box：关闭可选 gVisor 和内置 Tailscale/DERP 集成，避免上游构建标签冲突及额外 kmod-tun 依赖"
-            echo "说明：不影响系统独立 tailscale 服务/软件包；仅 Sing-box 内置 Tailscale endpoint/DERP 功能不可用"
+            echo "Sing-box：保留原始配置中的 gVisor、Tailscale、QUIC、uTLS、WireGuard 等已启用功能"
+            echo "内核模块：包含 Sing-box 依赖的 kmod-inet-diag、kmod-netlink-diag、kmod-tun；安装前必须核对 kernel 依赖版本与路由器完全一致"
             echo "源码分支：openwrt-24.10-6.6"
             echo "ImmortalWrt 提交：$(cat passwall-ipk/immortalwrt-commit.txt)"
             echo
