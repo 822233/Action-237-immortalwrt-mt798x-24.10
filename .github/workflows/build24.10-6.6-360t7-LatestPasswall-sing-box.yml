@@ -123,11 +123,11 @@ jobs:
         set -euo pipefail
         mkdir -p "$GITHUB_WORKSPACE/passwall-ipk"
         cd "$GITHUB_WORKSPACE"
-        find openwrt/bin/packages openwrt/bin/targets -type f \\
-          \\( -name 'luci-app-passwall_*.ipk' -o -name 'luci-i18n-passwall-zh-cn_*.ipk' \\) \\
+        find openwrt/bin/packages openwrt/bin/targets -type f \
+          \( -name 'luci-app-passwall_*.ipk' -o -name 'luci-i18n-passwall-zh-cn_*.ipk' \) \
           -print > /tmp/passwall-ipk-list.txt
 
-        app_count=$(grep -c '/luci-app-passwall_[^/]*\\.ipk
+        app_count=$(grep -cE '/luci-app-passwall_[^/]*\.ipk
 
     - name: Upload bin directory
       uses: actions/upload-artifact@main
@@ -192,7 +192,7 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
  /tmp/passwall-ipk-list.txt || true)
-        lang_count=$(grep -c '/luci-i18n-passwall-zh-cn_[^/]*\\.ipk
+        lang_count=$(grep -cE '/luci-i18n-passwall-zh-cn_[^/]*\.ipk
 
     - name: Upload bin directory
       uses: actions/upload-artifact@main
