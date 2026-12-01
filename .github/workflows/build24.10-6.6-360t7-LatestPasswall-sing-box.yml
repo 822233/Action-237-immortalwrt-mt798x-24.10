@@ -123,155 +123,23 @@ jobs:
         set -euo pipefail
         mkdir -p "$GITHUB_WORKSPACE/passwall-ipk"
         cd "$GITHUB_WORKSPACE"
-        find openwrt/bin/packages openwrt/bin/targets -type f \
-          \( -name 'luci-app-passwall_*.ipk' -o -name 'luci-i18n-passwall-zh-cn_*.ipk' \) \
-          -print > /tmp/passwall-ipk-list.txt
-
-        app_count=$(grep -cE '/luci-app-passwall_[^/]*\.ipk
-
-    - name: Upload bin directory
-      uses: actions/upload-artifact@main
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
-      with:
-        name: OpenWrt_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
-        path: openwrt/bin
-
-    - name: Organize files
-      id: organize
-      if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
-      run: |
-        cd openwrt/bin/targets/*/*
-        rm -rf packages
-        echo "FIRMWARE=$PWD" >> $GITHUB_ENV
-        echo "status=success" >> $GITHUB_OUTPUT
-
-    - name: Upload firmware directory
-      uses: actions/upload-artifact@main
-      if: steps.organize.outputs.status == 'success' && !cancelled()
-      with:
-        name: OpenWrt_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
-        path: ${{ env.FIRMWARE }}
-
-    - name: Generate release tag
-      id: tag
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
-      run: |
-        echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
-        touch "${RELEASE_FILE}"
-
-        if [ "${UPLOAD_GOFILE}" = "true" ] && [ -n "${{ steps.gofile.outputs.url }}" ]; then
-          echo "{U+0001F517} [GoFile](${{ steps.gofile.outputs.url }})" >> "${RELEASE_FILE}"
-        fi
-
-        echo "status=success" >> $GITHUB_OUTPUT
-    
-    - name: Upload firmware to release
-      uses: softprops/action-gh-release@v2
-      if: steps.tag.outputs.status == 'success' && !cancelled()
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ steps.tag.outputs.release_tag }}
-        body_path: ${{ env.RELEASE_FILE }}
-        files: |
-          ${{ env.FIRMWARE }}/*
-          PassWall_360T7_2IPK.tar.gz
-
-    - name: Delete workflow runs
-      uses: Mattraks/delete-workflow-runs@main
-      with:
-        retain_days: 0
-        keep_minimum_runs: 2
-
-    - name: Remove old Releases
-      uses: dev-drprasad/delete-older-releases@master
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
-      with:
-        keep_latest: 12
-        delete_tags: true
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
- /tmp/passwall-ipk-list.txt || true)
-        lang_count=$(grep -cE '/luci-i18n-passwall-zh-cn_[^/]*\.ipk
-
-    - name: Upload bin directory
-      uses: actions/upload-artifact@main
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
-      with:
-        name: OpenWrt_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
-        path: openwrt/bin
-
-    - name: Organize files
-      id: organize
-      if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
-      run: |
-        cd openwrt/bin/targets/*/*
-        rm -rf packages
-        echo "FIRMWARE=$PWD" >> $GITHUB_ENV
-        echo "status=success" >> $GITHUB_OUTPUT
-
-    - name: Upload firmware directory
-      uses: actions/upload-artifact@main
-      if: steps.organize.outputs.status == 'success' && !cancelled()
-      with:
-        name: OpenWrt_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
-        path: ${{ env.FIRMWARE }}
-
-    - name: Generate release tag
-      id: tag
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
-      run: |
-        echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
-        touch "${RELEASE_FILE}"
-
-        if [ "${UPLOAD_GOFILE}" = "true" ] && [ -n "${{ steps.gofile.outputs.url }}" ]; then
-          echo "{U+0001F517} [GoFile](${{ steps.gofile.outputs.url }})" >> "${RELEASE_FILE}"
-        fi
-
-        echo "status=success" >> $GITHUB_OUTPUT
-    
-    - name: Upload firmware to release
-      uses: softprops/action-gh-release@v2
-      if: steps.tag.outputs.status == 'success' && !cancelled()
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ steps.tag.outputs.release_tag }}
-        body_path: ${{ env.RELEASE_FILE }}
-        files: ${{ env.FIRMWARE }}/*
-
-    - name: Delete workflow runs
-      uses: Mattraks/delete-workflow-runs@main
-      with:
-        retain_days: 0
-        keep_minimum_runs: 2
-
-    - name: Remove old Releases
-      uses: dev-drprasad/delete-older-releases@master
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
-      with:
-        keep_latest: 12
-        delete_tags: true
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
- /tmp/passwall-ipk-list.txt || true)
+        find openwrt/bin/packages openwrt/bin/targets -type f -name 'luci-app-passwall_*.ipk' -print > /tmp/passwall-app.txt
+        find openwrt/bin/packages openwrt/bin/targets -type f -name 'luci-i18n-passwall-zh-cn_*.ipk' -print > /tmp/passwall-zh.txt
+        app_count=$(wc -l < /tmp/passwall-app.txt)
+        lang_count=$(wc -l < /tmp/passwall-zh.txt)
         if [ "$app_count" -ne 1 ] || [ "$lang_count" -ne 1 ]; then
-          echo "错误：要求每种 IPK 恰好找到一个。"
+          echo "错误：每种 IPK 必须恰好找到一个。"
           echo "luci-app-passwall: $app_count"
           echo "luci-i18n-passwall-zh-cn: $lang_count"
-          cat /tmp/passwall-ipk-list.txt
+          cat /tmp/passwall-app.txt /tmp/passwall-zh.txt
           exit 1
         fi
-
-        while IFS= read -r ipk; do
-          cp "$ipk" "$GITHUB_WORKSPACE/passwall-ipk/"
-        done < /tmp/passwall-ipk-list.txt
-
+        cp "$(cat /tmp/passwall-app.txt)" "$GITHUB_WORKSPACE/passwall-ipk/"
+        cp "$(cat /tmp/passwall-zh.txt)" "$GITHUB_WORKSPACE/passwall-ipk/"
         cd "$GITHUB_WORKSPACE/passwall-ipk"
         sha256sum ./*.ipk > SHA256SUMS
         tar -czf "$GITHUB_WORKSPACE/PassWall_360T7_2IPK.tar.gz" ./*.ipk SHA256SUMS
         echo "archive=$GITHUB_WORKSPACE/PassWall_360T7_2IPK.tar.gz" >> "$GITHUB_OUTPUT"
-        echo "已提取的文件："
         ls -lh ./*.ipk SHA256SUMS
 
     - name: 上传 PassWall 两个 IPK 独立附件
@@ -281,7 +149,6 @@ jobs:
         name: PassWall_360T7_2IPK
         path: PassWall_360T7_2IPK.tar.gz
         if-no-files-found: error
-
     - name: Check space usage
       if: (!cancelled())
       run: df -hT
@@ -330,7 +197,9 @@ jobs:
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
         body_path: ${{ env.RELEASE_FILE }}
-        files: ${{ env.FIRMWARE }}/*
+        files: |
+          ${{ env.FIRMWARE }}/*
+          PassWall_360T7_2IPK.tar.gz
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@main
